@@ -5,6 +5,7 @@
 #include <sstream>
 #include <fstream>
 #include <ctime>
+#include <windows.h>   // <-- Windows Print System ke liye zaroori hai
 
 // Helper: Price format ($0.00)
 std::string FormatPrice(float price) {
@@ -36,7 +37,7 @@ struct CartItem {
     int quantity;
 };
 
-// Physical Receipt File Save Function
+// 1. Text Receipt File Save Function
 void GenerateReceiptFile(int orderNum, const std::string& timeStr, const std::vector<CartItem>& items, float subtotal, float tax, float total) {
     std::ofstream file("latest_receipt.txt");
     if (file.is_open()) {
@@ -66,6 +67,12 @@ void GenerateReceiptFile(int orderNum, const std::string& timeStr, const std::ve
     }
 }
 
+// 2. REAL HARD COPY PRINT FUNCTION (Direct to Physical Printer)
+void PrintHardCopy() {
+    // Windows API command jo default printer par file print karti hai
+    ShellExecuteA(NULL, "print", "latest_receipt.txt", NULL, NULL, SW_HIDE);
+}
+
 int main() {
     const int screenWidth = 1200;
     const int screenHeight = 720;
@@ -84,6 +91,7 @@ int main() {
     Color textDim     = { 148, 163, 184, 255 };
     Color primary     = { 99, 102, 241, 255 };
     Color success     = { 16, 185, 129, 255 };
+    Color orangeBtn   = { 249, 115, 22, 255 };
     
     // Receipt Paper Palette
     Color receiptBg   = { 252, 252, 252, 255 };
@@ -112,6 +120,7 @@ int main() {
     float totalSalesRevenue = 0.0f;
     int orderCounter = 1001;
     bool showReceiptModal = false;
+    std::string printStatus = "";
     
     float rSubtotal = 0.0f, rTax = 0.0f, rTotal = 0.0f;
     std::string orderTimestamp = "";
@@ -179,7 +188,7 @@ int main() {
             float currentTax = currentSub * 0.05f;
             float currentTot = currentSub + currentTax;
 
-            // PAY & PRINT BUTTON CLICKED
+            // PAY & PRINT INVOICE CLICK
             Rectangle checkoutBtn = { 760, 625, 360, 42 };
             if (!cart.empty() && CheckCollisionPointRec(mousePos, checkoutBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 rSubtotal = currentSub;
@@ -193,11 +202,21 @@ int main() {
 
                 totalSalesRevenue += rTotal;
                 cart.clear();
+                printStatus = "";
                 showReceiptModal = true;
             }
         } else {
-            // Dismiss Receipt Modal
-            Rectangle closeBtn = { 490, 645, 220, 42 };
+            // Receipt Modal Buttons
+            Rectangle printHardCopyBtn = { 435, 645, 170, 42 };
+            Rectangle closeBtn         = { 615, 645, 150, 42 };
+
+            // Send to Physical Printer button click
+            if (CheckCollisionPointRec(mousePos, printHardCopyBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                PrintHardCopy();
+                printStatus = "Sent to printer!";
+            }
+
+            // Close / Next Order
             if (CheckCollisionPointRec(mousePos, closeBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 orderCounter++;
                 showReceiptModal = false;
@@ -298,16 +317,14 @@ int main() {
         bool isHoverCheckout = CheckCollisionPointRec(mousePos, checkoutBtn);
         Color btnCol = cart.empty() ? cardBg : (isHoverCheckout ? success : primary);
         DrawRectangleRounded(checkoutBtn, 0.25f, 6, btnCol);
-        DrawTextEx(font, "PAY & PRINT INVOICE", (Vector2){ checkoutBtn.x + 90, checkoutBtn.y + 12 }, 15, 1, textLight);
+        DrawTextEx(font, "PAY & VIEW INVOICE", (Vector2){ checkoutBtn.x + 95, checkoutBtn.y + 12 }, 15, 1, textLight);
 
         // =========================================================
         // REALISTIC THERMAL RECEIPT MODAL (SCREEN PAR INVOICE)
         // =========================================================
         if (showReceiptModal) {
-            // Dark Backdrop
             DrawRectangle(0, 0, screenWidth, screenHeight, (Color){ 0, 0, 0, 200 });
 
-            // White Paper Slip
             Rectangle paper = { 420, 25, 360, 600 };
             DrawRectangleRounded(paper, 0.03f, 4, receiptBg);
 
@@ -330,7 +347,7 @@ int main() {
             // Item List
             for (size_t i = 0; i < lastReceiptItems.size(); i++) {
                 float y = 215 + i * 22;
-                if (y > 410) break; // Screen Overflow protection
+                if (y > 410) break;
 
                 std::string iName = lastReceiptItems[i].product.name;
                 if (iName.length() > 14) iName = iName.substr(0, 12) + "..";
@@ -359,12 +376,22 @@ int main() {
                 DrawRectangle(470 + (b * 6), 530, barWidth, 30, receiptInk);
             }
             DrawTextEx(font, "* NV - 2 0 2 4 - S A L E *", (Vector2){ 505, 565 }, 11, 1, receiptMute);
-            DrawTextEx(font, "Saved to 'latest_receipt.txt'", (Vector2){ 495, 582 }, 11, 1, primary);
 
-            // Modal Button
-            Rectangle closeBtn = { 490, 645, 220, 42 };
+            if (!printStatus.empty()) {
+                DrawTextEx(font, printStatus.c_str(), (Vector2){ 530, 582 }, 12, 1, success);
+            }
+
+            // MODAL BUTTONS (Hard Copy Print & Close)
+            Rectangle printHardCopyBtn = { 430, 645, 180, 42 };
+            Rectangle closeBtn         = { 625, 645, 145, 42 };
+
+            // Print to Physical Printer Button (Orange)
+            DrawRectangleRounded(printHardCopyBtn, 0.25f, 6, orangeBtn);
+            DrawTextEx(font, "PRINT HARD COPY", (Vector2){ printHardCopyBtn.x + 18, printHardCopyBtn.y + 12 }, 14, 1, textLight);
+
+            // Next Order Button (Green)
             DrawRectangleRounded(closeBtn, 0.25f, 6, success);
-            DrawTextEx(font, "Done & Next Order", (Vector2){ closeBtn.x + 35, closeBtn.y + 12 }, 15, 1, textLight);
+            DrawTextEx(font, "Next Order", (Vector2){ closeBtn.x + 35, closeBtn.y + 12 }, 14, 1, textLight);
         }
 
         EndDrawing();
