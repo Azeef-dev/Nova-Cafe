@@ -89,7 +89,7 @@ int main() {
                 DrawRectangleRounded(checkRect, 0.3f, 4, greenDone);
                 DrawTextEx(poppins, "v", (Vector2){ 77, yPos + 2 }, 16, 1, bgDark);
             } else {
-                DrawRectangleRoundedLines(checkRect, 0.3f, 4, 2.0f, isHovered ? accentColor : textDim);
+                DrawRectangleRoundedLines(checkRect, 0.3f, 4, isHovered ? accentColor : textDim);
             }
 
             // Task Title
