@@ -3,15 +3,26 @@
 #include <string>
 #include <iomanip>
 #include <sstream>
+#include <fstream>
+#include <ctime>
 
-// Helper: Float ko clean currency format ($0.00) me badalna
+// Helper: Price format ($0.00)
 std::string FormatPrice(float price) {
     std::stringstream ss;
     ss << "$" << std::fixed << std::setprecision(2) << price;
     return ss.str();
 }
 
-// Product Structure
+// Current Date & Time generator
+std::string GetCurrentDateTime() {
+    time_t now = time(0);
+    tm *ltm = localtime(&now);
+    char buffer[80];
+    strftime(buffer, sizeof(buffer), "%d/%m/%Y  %I:%M %p", ltm);
+    return std::string(buffer);
+}
+
+// Structures
 struct Product {
     int id;
     std::string name;
@@ -20,42 +31,74 @@ struct Product {
     Color accent;
 };
 
-// Cart Item Structure
 struct CartItem {
     Product product;
     int quantity;
 };
 
+// Physical Receipt File Save Function
+void GenerateReceiptFile(int orderNum, const std::string& timeStr, const std::vector<CartItem>& items, float subtotal, float tax, float total) {
+    std::ofstream file("latest_receipt.txt");
+    if (file.is_open()) {
+        file << "========================================\n";
+        file << "               NovaPOS                  \n";
+        file << "       PREMIUM CAFE & RETAIL           \n";
+        file << "========================================\n";
+        file << "Order ID: #NV-" << orderNum << "\n";
+        file << "Date/Time: " << timeStr << "\n";
+        file << "Cashier : Azeef Ashraf\n";
+        file << "----------------------------------------\n";
+        file << std::left << std::setw(20) << "Item" << std::setw(8) << "Qty" << "Price\n";
+        file << "----------------------------------------\n";
+        for (const auto& item : items) {
+            file << std::left << std::setw(20) << item.product.name.substr(0, 18) 
+                 << std::setw(8) << item.quantity 
+                 << FormatPrice(item.product.price * item.quantity) << "\n";
+        }
+        file << "----------------------------------------\n";
+        file << "Subtotal:        " << FormatPrice(subtotal) << "\n";
+        file << "GST Tax (5%):    " << FormatPrice(tax) << "\n";
+        file << "GRAND TOTAL:     " << FormatPrice(total) << "\n";
+        file << "========================================\n";
+        file << "         THANK YOU FOR YOUR VISIT!      \n";
+        file << "========================================\n";
+        file.close();
+    }
+}
+
 int main() {
-    // 1. Desktop Window Settings (HD Modern Resolution)
     const int screenWidth = 1200;
     const int screenHeight = 720;
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(screenWidth, screenHeight, "NovaPOS - Enterprise Retail Suite");
 
-    // 2. Load Poppins Font
+    // Load Poppins Font
     Font font = LoadFontEx("assets/Poppins-Regular.ttf", 36, 0, 250);
     SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
 
-    // 3. Modern Color Palette
-    Color bgDark      = { 15, 23, 42, 255 };     // Deep Midnight Slate
-    Color panelBg     = { 30, 41, 59, 255 };     // Navy Card
-    Color cardBg      = { 51, 65, 85, 255 };     // Product Card
-    Color textLight   = { 248, 250, 252, 255 };  // Main text
-    Color textDim     = { 148, 163, 184, 255 };  // Secondary text
-    Color primary     = { 99, 102, 241, 255 };   // Indigo Accent
-    Color success     = { 16, 185, 129, 255 };   // Emerald Green
-    Color danger      = { 239, 68, 68, 255 };    // Coral Red
+    // Modern Color Palette
+    Color bgDark      = { 15, 23, 42, 255 };
+    Color panelBg     = { 30, 41, 59, 255 };
+    Color cardBg      = { 51, 65, 85, 255 };
+    Color textLight   = { 248, 250, 252, 255 };
+    Color textDim     = { 148, 163, 184, 255 };
+    Color primary     = { 99, 102, 241, 255 };
+    Color success     = { 16, 185, 129, 255 };
+    
+    // Receipt Paper Palette
+    Color receiptBg   = { 252, 252, 252, 255 };
+    Color receiptInk  = { 30, 30, 30, 255 };
+    Color receiptMute = { 110, 110, 110, 255 };
 
-    // 4. Inventory Data
+    // Inventory Catalog
     std::vector<Product> catalog = {
         {1, "Espresso Roast", "Drinks", 3.50f, {245, 158, 11, 255}},
         {2, "Caramel Latte", "Drinks", 4.75f, {217, 119, 6, 255}},
         {3, "Matcha Ice Tea", "Drinks", 4.20f, {16, 185, 129, 255}},
-        {4, "Double Cheeseburger", "Food", 8.50f, {239, 68, 68, 255}},
-        {5, "Crispy Truffle Fries", "Food", 4.50f, {234, 179, 8, 255}},
+        {4, "Cheeseburger", "Food", 8.50f, {239, 68, 68, 255}},
+        {5, "Truffle Fries", "Food", 4.50f, {234, 179, 8, 255}},
         {6, "Club Sandwich", "Food", 6.80f, {249, 115, 22, 255}},
-        {7, "Artisan Croissant", "Bakery", 3.20f, {168, 85, 247, 255}},
+        {7, "Croissant", "Bakery", 3.20f, {168, 85, 247, 255}},
         {8, "Blueberry Muffin", "Bakery", 2.90f, {139, 92, 246, 255}},
         {9, "Choco Donut", "Bakery", 2.50f, {236, 72, 153, 255}}
     };
@@ -64,20 +107,23 @@ int main() {
     int selectedCategory = 0;
 
     std::vector<CartItem> cart;
+    std::vector<CartItem> lastReceiptItems;
+    
     float totalSalesRevenue = 0.0f;
-    int totalOrdersCount = 0;
-    bool showCheckoutModal = false;
-    float lastOrderTotal = 0.0f;
+    int orderCounter = 1001;
+    bool showReceiptModal = false;
+    
+    float rSubtotal = 0.0f, rTax = 0.0f, rTotal = 0.0f;
+    std::string orderTimestamp = "";
 
     SetTargetFPS(60);
 
-    // --- Main App Loop ---
     while (!WindowShouldClose()) {
         Vector2 mousePos = GetMousePosition();
 
-        // ------------------ LOGIC & EVENTS ------------------
-        if (!showCheckoutModal) {
-            // Category Buttons Click Check
+        // ---------------- INTERACTION ----------------
+        if (!showReceiptModal) {
+            // Category Select
             for (size_t i = 0; i < categories.size(); i++) {
                 Rectangle catBtn = { (float)(50 + i * 110), 90, 100, 36 };
                 if (CheckCollisionPointRec(mousePos, catBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -85,34 +131,34 @@ int main() {
                 }
             }
 
-            // Product Cards Click (Add to Cart)
-            int displayIndex = 0;
+            // Add Product to Cart
+            int displayIdx = 0;
             for (auto& item : catalog) {
                 if (selectedCategory != 0 && categories[selectedCategory] != item.category) continue;
 
-                int col = displayIndex % 3;
-                int row = displayIndex / 3;
+                int col = displayIdx % 3;
+                int row = displayIdx / 3;
                 Rectangle cardRect = { (float)(50 + col * 225), (float)(145 + row * 160), 210, 145 };
 
                 if (CheckCollisionPointRec(mousePos, cardRect) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                     bool found = false;
-                    for (auto& cItem : cart) {
-                        if (cItem.product.id == item.id) {
-                            cItem.quantity++;
+                    for (auto& c : cart) {
+                        if (c.product.id == item.id) {
+                            c.quantity++;
                             found = true;
                             break;
                         }
                     }
                     if (!found) cart.push_back({ item, 1 });
                 }
-                displayIndex++;
+                displayIdx++;
             }
 
-            // Cart Items Quantity Controls (+, -, Remove)
+            // Cart Quantity Buttons
             for (size_t i = 0; i < cart.size(); i++) {
-                float y = 140 + i * 60;
-                Rectangle minusBtn = { 1040, y + 10, 26, 26 };
-                Rectangle plusBtn  = { 1100, y + 10, 26, 26 };
+                float y = 145 + i * 55;
+                Rectangle minusBtn = { 1040, y + 5, 26, 26 };
+                Rectangle plusBtn  = { 1100, y + 5, 26, 26 };
 
                 if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                     if (CheckCollisionPointRec(mousePos, minusBtn)) {
@@ -127,43 +173,50 @@ int main() {
                 }
             }
 
-            // Calculate Totals
-            float subtotal = 0.0f;
-            for (auto& ci : cart) subtotal += ci.product.price * ci.quantity;
-            float tax = subtotal * 0.05f; // 5% Tax
-            float grandTotal = subtotal + tax;
+            // Checkout Calculation
+            float currentSub = 0.0f;
+            for (auto& c : cart) currentSub += c.product.price * c.quantity;
+            float currentTax = currentSub * 0.05f;
+            float currentTot = currentSub + currentTax;
 
-            // Checkout Button Click
-            Rectangle checkoutBtn = { 760, 620, 390, 50 };
+            // PAY & PRINT BUTTON CLICKED
+            Rectangle checkoutBtn = { 760, 625, 360, 42 };
             if (!cart.empty() && CheckCollisionPointRec(mousePos, checkoutBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                lastOrderTotal = grandTotal;
-                totalSalesRevenue += grandTotal;
-                totalOrdersCount++;
+                rSubtotal = currentSub;
+                rTax = currentTax;
+                rTotal = currentTot;
+                lastReceiptItems = cart;
+                orderTimestamp = GetCurrentDateTime();
+
+                // Save receipt on Hard Drive
+                GenerateReceiptFile(orderCounter, orderTimestamp, lastReceiptItems, rSubtotal, rTax, rTotal);
+
+                totalSalesRevenue += rTotal;
                 cart.clear();
-                showCheckoutModal = true;
+                showReceiptModal = true;
             }
         } else {
-            // Modal Dismiss
-            Rectangle modalCloseBtn = { 510, 420, 180, 45 };
-            if (CheckCollisionPointRec(mousePos, modalCloseBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                showCheckoutModal = false;
+            // Dismiss Receipt Modal
+            Rectangle closeBtn = { 490, 645, 220, 42 };
+            if (CheckCollisionPointRec(mousePos, closeBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                orderCounter++;
+                showReceiptModal = false;
             }
         }
 
-        // ------------------ RENDERING UI ------------------
+        // ---------------- RENDERING ----------------
         BeginDrawing();
         ClearBackground(bgDark);
 
-        // TOP NAV BAR
+        // TOP APP BAR
         DrawRectangle(0, 0, screenWidth, 70, panelBg);
         DrawTextEx(font, "NovaPOS.", (Vector2){ 50, 18 }, 28, 1, primary);
-        DrawTextEx(font, "Terminal #01 | Cashier: Azeef", (Vector2){ 190, 25 }, 16, 1, textDim);
+        DrawTextEx(font, "Counter #01 | Cashier: Azeef", (Vector2){ 190, 25 }, 16, 1, textDim);
 
-        // Revenue & Order Mini-Stats
-        std::string stats = "Orders: " + std::to_string(totalOrdersCount) + "  |  Total Sales: " + FormatPrice(totalSalesRevenue);
+        std::string stats = "Total Sales: " + FormatPrice(totalSalesRevenue) + " | Orders: " + std::to_string(orderCounter - 1001);
         DrawTextEx(font, stats.c_str(), (Vector2){ 780, 25 }, 16, 1, success);
 
-        // CATEGORY PILLS
+        // CATEGORIES
         for (size_t i = 0; i < categories.size(); i++) {
             Rectangle catBtn = { (float)(50 + i * 110), 90, 100, 36 };
             bool isSelected = (selectedCategory == (int)i);
@@ -171,7 +224,7 @@ int main() {
             DrawTextEx(font, categories[i].c_str(), (Vector2){ catBtn.x + 22, catBtn.y + 8 }, 16, 1, textLight);
         }
 
-        // PRODUCT CATALOG GRID (Left Area)
+        // PRODUCT CATALOG
         int displayIdx = 0;
         for (auto& item : catalog) {
             if (selectedCategory != 0 && categories[selectedCategory] != item.category) continue;
@@ -181,31 +234,27 @@ int main() {
             Rectangle card = { (float)(50 + col * 225), (float)(145 + row * 160), 210, 145 };
             bool isHover = CheckCollisionPointRec(mousePos, card);
 
-            // Card body
             DrawRectangleRounded(card, 0.12f, 6, isHover ? cardBg : panelBg);
 
-            // Colored tag pill
             Rectangle tag = { card.x + 15, card.y + 15, 60, 20 };
             DrawRectangleRounded(tag, 0.5f, 4, item.accent);
             DrawTextEx(font, item.category.c_str(), (Vector2){ tag.x + 8, tag.y + 3 }, 12, 1, bgDark);
 
-            // Name & Price
             DrawTextEx(font, item.name.c_str(), (Vector2){ card.x + 15, card.y + 50 }, 16, 1, textLight);
             DrawTextEx(font, FormatPrice(item.price).c_str(), (Vector2){ card.x + 15, card.y + 100 }, 22, 1, success);
 
             displayIdx++;
         }
 
-        // RIGHT PANEL: CURRENT ORDER / CART
+        // CART PANEL
         Rectangle cartPanel = { 730, 90, 420, 580 };
         DrawRectangleRounded(cartPanel, 0.08f, 8, panelBg);
         DrawTextEx(font, "Current Order", (Vector2){ 760, 110 }, 22, 1, textLight);
 
-        // Cart Items List
-        float currentSubtotal = 0.0f;
+        float currentSub = 0.0f;
         for (size_t i = 0; i < cart.size(); i++) {
-            float y = 150 + i * 55;
-            currentSubtotal += cart[i].product.price * cart[i].quantity;
+            float y = 145 + i * 55;
+            currentSub += cart[i].product.price * cart[i].quantity;
 
             DrawTextEx(font, cart[i].product.name.c_str(), (Vector2){ 760, y }, 16, 1, textLight);
             DrawTextEx(font, FormatPrice(cart[i].product.price * cart[i].quantity).c_str(), (Vector2){ 760, y + 20 }, 14, 1, textDim);
@@ -215,9 +264,8 @@ int main() {
             DrawRectangleRounded(minusBtn, 0.3f, 4, cardBg);
             DrawTextEx(font, "-", (Vector2){ minusBtn.x + 9, minusBtn.y + 4 }, 16, 1, textLight);
 
-            // Quantity
-            std::string qStr = std::to_string(cart[i].quantity);
-            DrawTextEx(font, qStr.c_str(), (Vector2){ 1076, y + 8 }, 16, 1, primary);
+            // Qty
+            DrawTextEx(font, std::to_string(cart[i].quantity).c_str(), (Vector2){ 1076, y + 8 }, 16, 1, primary);
 
             // [+] button
             Rectangle plusBtn = { 1100, y + 5, 26, 26 };
@@ -228,54 +276,101 @@ int main() {
         }
 
         if (cart.empty()) {
-            DrawTextEx(font, "Cart is empty. Click items to add.", (Vector2){ 760, 240 }, 16, 1, textDim);
+            DrawTextEx(font, "Cart empty. Click cards to add.", (Vector2){ 760, 240 }, 16, 1, textDim);
         }
 
-        // Bill Summary at Bottom
-        float tax = currentSubtotal * 0.05f;
-        float finalTotal = currentSubtotal + tax;
+        // Summary
+        float currentTax = currentSub * 0.05f;
+        float currentTot = currentSub + currentTax;
 
         DrawLine(760, 520, 1120, 520, (Color){ 100, 116, 139, 255 });
         DrawTextEx(font, "Subtotal", (Vector2){ 760, 535 }, 14, 1, textDim);
-        DrawTextEx(font, FormatPrice(currentSubtotal).c_str(), (Vector2){ 1060, 535 }, 14, 1, textLight);
+        DrawTextEx(font, FormatPrice(currentSub).c_str(), (Vector2){ 1060, 535 }, 14, 1, textLight);
 
         DrawTextEx(font, "Tax (5%)", (Vector2){ 760, 560 }, 14, 1, textDim);
-        DrawTextEx(font, FormatPrice(tax).c_str(), (Vector2){ 1060, 560 }, 14, 1, textLight);
+        DrawTextEx(font, FormatPrice(currentTax).c_str(), (Vector2){ 1060, 560 }, 14, 1, textLight);
 
         DrawTextEx(font, "Grand Total", (Vector2){ 760, 585 }, 20, 1, textLight);
-        DrawTextEx(font, FormatPrice(finalTotal).c_str(), (Vector2){ 1040, 585 }, 22, 1, success);
+        DrawTextEx(font, FormatPrice(currentTot).c_str(), (Vector2){ 1040, 585 }, 22, 1, success);
 
-        // Checkout Button
+        // PAY & PRINT INVOICE BUTTON
         Rectangle checkoutBtn = { 760, 625, 360, 42 };
         bool isHoverCheckout = CheckCollisionPointRec(mousePos, checkoutBtn);
         Color btnCol = cart.empty() ? cardBg : (isHoverCheckout ? success : primary);
         DrawRectangleRounded(checkoutBtn, 0.25f, 6, btnCol);
-        DrawTextEx(font, "PAY & PRINT INVOICE", (Vector2){ checkoutBtn.x + 95, checkoutBtn.y + 12 }, 16, 1, textLight);
+        DrawTextEx(font, "PAY & PRINT INVOICE", (Vector2){ checkoutBtn.x + 90, checkoutBtn.y + 12 }, 15, 1, textLight);
 
-        // POPUP MODAL (Invoice Paid Screen)
-        if (showCheckoutModal) {
-            DrawRectangle(0, 0, screenWidth, screenHeight, (Color){ 0, 0, 0, 180 });
+        // =========================================================
+        // REALISTIC THERMAL RECEIPT MODAL (SCREEN PAR INVOICE)
+        // =========================================================
+        if (showReceiptModal) {
+            // Dark Backdrop
+            DrawRectangle(0, 0, screenWidth, screenHeight, (Color){ 0, 0, 0, 200 });
 
-            Rectangle modal = { 420, 210, 360, 280 };
-            DrawRectangleRounded(modal, 0.08f, 8, panelBg);
+            // White Paper Slip
+            Rectangle paper = { 420, 25, 360, 600 };
+            DrawRectangleRounded(paper, 0.03f, 4, receiptBg);
 
-            DrawTextEx(font, "Payment Successful!", (Vector2){ 480, 240 }, 22, 1, success);
-            DrawTextEx(font, "Order #NV-2024 has been paid.", (Vector2){ 475, 280 }, 15, 1, textLight);
+            // Receipt Header
+            DrawTextEx(font, "NovaPOS CAFE", (Vector2){ 515, 45 }, 22, 1, receiptInk);
+            DrawTextEx(font, "102 Boulevard, Main Market", (Vector2){ 505, 75 }, 12, 1, receiptMute);
+            DrawTextEx(font, "Tel: +92 300 1234567", (Vector2){ 530, 92 }, 12, 1, receiptMute);
 
-            std::string totalMsg = "Total Paid: " + FormatPrice(lastOrderTotal);
-            DrawTextEx(font, totalMsg.c_str(), (Vector2){ 515, 330 }, 22, 1, success);
+            // Metadata
+            std::string ordStr = "Receipt #: NV-" + std::to_string(orderCounter);
+            DrawTextEx(font, ordStr.c_str(), (Vector2){ 440, 120 }, 13, 1, receiptInk);
+            DrawTextEx(font, orderTimestamp.c_str(), (Vector2){ 440, 138 }, 12, 1, receiptMute);
+            DrawTextEx(font, "Cashier: Azeef Ashraf", (Vector2){ 440, 154 }, 12, 1, receiptMute);
 
-            Rectangle okBtn = { 500, 400, 200, 42 };
-            DrawRectangleRounded(okBtn, 0.25f, 6, primary);
-            DrawTextEx(font, "Start Next Order", (Vector2){ okBtn.x + 35, okBtn.y + 12 }, 15, 1, textLight);
+            // Dashed Divider
+            DrawTextEx(font, "--------------------------------------------", (Vector2){ 440, 170 }, 14, 1, receiptMute);
+            DrawTextEx(font, "ITEM               QTY      TOTAL", (Vector2){ 440, 185 }, 12, 1, receiptInk);
+            DrawTextEx(font, "--------------------------------------------", (Vector2){ 440, 198 }, 14, 1, receiptMute);
+
+            // Item List
+            for (size_t i = 0; i < lastReceiptItems.size(); i++) {
+                float y = 215 + i * 22;
+                if (y > 410) break; // Screen Overflow protection
+
+                std::string iName = lastReceiptItems[i].product.name;
+                if (iName.length() > 14) iName = iName.substr(0, 12) + "..";
+
+                DrawTextEx(font, iName.c_str(), (Vector2){ 440, y }, 13, 1, receiptInk);
+                DrawTextEx(font, std::to_string(lastReceiptItems[i].quantity).c_str(), (Vector2){ 570, y }, 13, 1, receiptInk);
+                DrawTextEx(font, FormatPrice(lastReceiptItems[i].product.price * lastReceiptItems[i].quantity).c_str(), (Vector2){ 680, y }, 13, 1, receiptInk);
+            }
+
+            // Calculation Details
+            DrawTextEx(font, "--------------------------------------------", (Vector2){ 440, 420 }, 14, 1, receiptMute);
+            DrawTextEx(font, "Subtotal:", (Vector2){ 440, 438 }, 13, 1, receiptMute);
+            DrawTextEx(font, FormatPrice(rSubtotal).c_str(), (Vector2){ 680, 438 }, 13, 1, receiptInk);
+
+            DrawTextEx(font, "Tax (5% GST):", (Vector2){ 440, 458 }, 13, 1, receiptMute);
+            DrawTextEx(font, FormatPrice(rTax).c_str(), (Vector2){ 680, 458 }, 13, 1, receiptInk);
+
+            DrawTextEx(font, "TOTAL PAID:", (Vector2){ 440, 485 }, 18, 1, receiptInk);
+            DrawTextEx(font, FormatPrice(rTotal).c_str(), (Vector2){ 660, 485 }, 20, 1, success);
+
+            DrawTextEx(font, "--------------------------------------------", (Vector2){ 440, 510 }, 14, 1, receiptMute);
+
+            // Simulated Barcode
+            for (int b = 0; b < 45; b++) {
+                int barWidth = (b % 3 == 0) ? 3 : ((b % 2 == 0) ? 1 : 2);
+                DrawRectangle(470 + (b * 6), 530, barWidth, 30, receiptInk);
+            }
+            DrawTextEx(font, "* NV - 2 0 2 4 - S A L E *", (Vector2){ 505, 565 }, 11, 1, receiptMute);
+            DrawTextEx(font, "Saved to 'latest_receipt.txt'", (Vector2){ 495, 582 }, 11, 1, primary);
+
+            // Modal Button
+            Rectangle closeBtn = { 490, 645, 220, 42 };
+            DrawRectangleRounded(closeBtn, 0.25f, 6, success);
+            DrawTextEx(font, "Done & Next Order", (Vector2){ closeBtn.x + 35, closeBtn.y + 12 }, 15, 1, textLight);
         }
 
         EndDrawing();
     }
 
-    // Unload & Cleanup
     UnloadFont(font);
     CloseWindow();
-
     return 0;
 }
