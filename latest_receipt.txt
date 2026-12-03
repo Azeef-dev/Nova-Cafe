@@ -2,18 +2,18 @@
                NovaPOS                  
        PREMIUM CAFE & RETAIL           
 ========================================
-Order ID: #NV-1001
-Date/Time: 03/12/2026  11:33 PM
+Order ID: #NV-1002
+Date/Time: 03/12/2026  11:36 PM
 Cashier : Azeef Ashraf
 ----------------------------------------
 Item                Qty     Price
 ----------------------------------------
-Club Sandwich       1       $6.80
-Caramel Latte       1       $4.75
+Choco Donut         1       $2.50
+Truffle Fries       1       $4.50
 ----------------------------------------
-Subtotal:        $11.55
-GST Tax (5%):    $0.58
-GRAND TOTAL:     $12.13
+Subtotal:        $7.00
+GST Tax (5%):    $0.35
+GRAND TOTAL:     $7.35
 ========================================
          THANK YOU FOR YOUR VISIT!      
 ========================================
