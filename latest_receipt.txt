@@ -2,18 +2,19 @@
                NovaPOS                  
        PREMIUM CAFE & RETAIL           
 ========================================
-Order ID: #NV-1002
-Date/Time: 03/12/2026  11:36 PM
+Order ID: #NV-1001
+Date/Time: 03/12/2026  11:39 PM
 Cashier : Azeef Ashraf
 ----------------------------------------
 Item                Qty     Price
 ----------------------------------------
-Choco Donut         1       $2.50
-Truffle Fries       1       $4.50
+Truffle Fries       2       $9.00
+Cheeseburger        1       $8.50
+Matcha Ice Tea      1       $4.20
 ----------------------------------------
-Subtotal:        $7.00
-GST Tax (5%):    $0.35
-GRAND TOTAL:     $7.35
+Subtotal:        $21.70
+GST Tax (5%):    $1.09
+GRAND TOTAL:     $22.78
 ========================================
          THANK YOU FOR YOUR VISIT!      
 ========================================
