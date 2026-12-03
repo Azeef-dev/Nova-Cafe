@@ -5,7 +5,7 @@
 #include <sstream>
 #include <fstream>
 #include <ctime>
-#include <windows.h>   // <-- Windows Print System ke liye zaroori hai
+#include <cstdlib>   // <-- Windows command chalane ke liye clean standard library
 
 // Helper: Price format ($0.00)
 std::string FormatPrice(float price) {
@@ -67,10 +67,10 @@ void GenerateReceiptFile(int orderNum, const std::string& timeStr, const std::ve
     }
 }
 
-// 2. REAL HARD COPY PRINT FUNCTION (Direct to Physical Printer)
+// 2. REAL HARD COPY PRINT FUNCTION (Default Physical Printer par print bhejta hai)
 void PrintHardCopy() {
-    // Windows API command jo default printer par file print karti hai
-    ShellExecuteA(NULL, "print", "latest_receipt.txt", NULL, NULL, SW_HIDE);
+    // Windows ka built-in silent print pipeline
+    system("start /min notepad /p latest_receipt.txt");
 }
 
 int main() {
@@ -207,13 +207,13 @@ int main() {
             }
         } else {
             // Receipt Modal Buttons
-            Rectangle printHardCopyBtn = { 435, 645, 170, 42 };
-            Rectangle closeBtn         = { 615, 645, 150, 42 };
+            Rectangle printHardCopyBtn = { 430, 645, 180, 42 };
+            Rectangle closeBtn         = { 625, 645, 145, 42 };
 
             // Send to Physical Printer button click
             if (CheckCollisionPointRec(mousePos, printHardCopyBtn) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 PrintHardCopy();
-                printStatus = "Sent to printer!";
+                printStatus = "Sent to default printer!";
             }
 
             // Close / Next Order
@@ -378,7 +378,7 @@ int main() {
             DrawTextEx(font, "* NV - 2 0 2 4 - S A L E *", (Vector2){ 505, 565 }, 11, 1, receiptMute);
 
             if (!printStatus.empty()) {
-                DrawTextEx(font, printStatus.c_str(), (Vector2){ 530, 582 }, 12, 1, success);
+                DrawTextEx(font, printStatus.c_str(), (Vector2){ 505, 582 }, 13, 1, success);
             }
 
             // MODAL BUTTONS (Hard Copy Print & Close)
