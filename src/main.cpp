@@ -5,7 +5,7 @@
 #include <sstream>
 #include <fstream>
 #include <ctime>
-#include <cstdlib>   // <-- Windows command chalane ke liye clean standard library
+#include <cstdlib>   y
 
 // Helper: Price format ($0.00)
 std::string FormatPrice(float price) {
